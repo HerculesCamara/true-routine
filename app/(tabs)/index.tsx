@@ -1,98 +1,113 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { FloatingActionButton } from '@/components/molecules/FloatingActionButton';
+import { WeekDaySelector } from '@/components/molecules/WeekDaySelector';
+import { ActivityList } from '@/components/organisms/ActivityList';
+import { useActivitiesForDay } from '@/hooks/useActivitiesForDay';
+import { useCompleted } from '@/hooks/useCompleted';
+import { useEvents } from '@/hooks/useEvents';
+import { useRoutines } from '@/hooks/useRoutines';
+import { formatDate, getToday, getWeekDates } from '@/utils/dateHelpers';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function RoutineScreen() {
+  const [selectedDate, setSelectedDate] = useState<Date>(getToday());
+  const [weekDates, setWeekDates] = useState<Date[]>(getWeekDates());
 
-export default function HomeScreen() {
+  const { activities, refresh } = useActivitiesForDay(selectedDate);
+  const { toggleCompleted } = useCompleted();
+  const { deleteRoutine } = useRoutines();
+  const { deleteEvent } = useEvents();
+
+  // Recarrega dados quando a tela recebe foco
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [])
+  );
+
+  // Atualiza as datas da semana quando selectedDate muda
+  useEffect(() => {
+    setWeekDates(getWeekDates(selectedDate));
+  }, [selectedDate]);
+
+  const handleToggleComplete = async (activityId: string) => {
+    const dateString = formatDate(selectedDate);
+    await toggleCompleted(dateString, activityId);
+    refresh();
+  };
+
+  const handleEditActivity = (id: string, type: 'routine' | 'event') => {
+    if (type === 'routine') {
+      router.push(`/edit-routine/${id}`);
+    } else {
+      router.push(`/edit-event/${id}`);
+    }
+  };
+
+  const handleDeleteActivity = (id: string, type: 'routine' | 'event') => {
+    Alert.alert(
+      'Confirmar exclusão',
+      `Deseja realmente excluir ${type === 'routine' ? 'esta rotina' : 'este evento'}?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (type === 'routine') {
+                await deleteRoutine(id);
+              } else {
+                await deleteEvent(id);
+              }
+            } catch (error) {
+              Alert.alert('Erro', 'Não foi possível excluir');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleNewRoutine = () => {
+    router.push('/new-routine');
+  };
+
+  const handleNewEvent = () => {
+    router.push('/new-event');
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.container}>
+      {/* Seletor de Dias da Semana */}
+      <WeekDaySelector
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        weekDates={weekDates}
+      />
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* Lista de Atividades */}
+      <ActivityList
+        activities={activities}
+        onToggleComplete={handleToggleComplete}
+        onEditActivity={handleEditActivity}
+        onDeleteActivity={handleDeleteActivity}
+      />
+
+      {/* Botão Flutuante */}
+      <FloatingActionButton
+        onPressRoutine={handleNewRoutine}
+        onPressEvent={handleNewEvent}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  container: {
+    flex: 1,
+    padding: 16,
+    paddingTop: 60, // Espaço para status bar
   },
 });
